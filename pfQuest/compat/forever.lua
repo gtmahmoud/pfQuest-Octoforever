@@ -582,7 +582,19 @@ local function zone_list(c)
   zones[c] = ids
   return ids
 end
+local function is_interior_map(mapID)
+  if not mapID or mapID <= 0 then return false end
+  local info = M.GetMapInfo(mapID)
+  if not info then return false end
+  local mt = info.mapType
+  local UMT = G.Enum and G.Enum.UIMapType
+  local tDungeon = (UMT and UMT.Dungeon) or 4
+  local tMicro   = (UMT and UMT.Micro)   or 5
+  local tOrphan  = (UMT and UMT.Orphan)  or 6
+  return mt == tDungeon or mt == tMicro or mt == tOrphan
+end
 local function locate(mapID) -- continent index, zone index of a UiMap
+  if not mapID or mapID <= 0 or is_interior_map(mapID) then return 0, 0 end
   local id = mapID
   while id and id > 0 do
     local info = M.GetMapInfo(id)
@@ -591,7 +603,7 @@ local function locate(mapID) -- continent index, zone index of a UiMap
       if id == cid then
         if mapID == cid then return c, 0 end
         for z, zid in ipairs(zone_list(c)) do if zid == mapID then return c, z end end
-        return c, 0
+        return 0, 0
       end
     end
     id = info.parentMapID
@@ -650,14 +662,30 @@ C.WorldMapTooltip = G.GameTooltip
 
 -- WorldMapButton: a pin layer covering the map canvas (canvas coordinates are 0..1 of the shown zone, like 1.12)
 local canvas, map_hooked
+local function sync_canvas_visibility(mapID)
+  if not canvas then return end
+  if is_interior_map(mapID) then
+    canvas:Hide()
+  else
+    canvas:Show()
+  end
+end
 local function world_map()
   if not G.WorldMapFrame and G.C_AddOns and G.C_AddOns.LoadAddOn then pcall(G.C_AddOns.LoadAddOn, "Blizzard_WorldMap") end
   local w = G.WorldMapFrame
   if w and not map_hooked then
     map_hooked = true
     -- the map follows the player's navigation: WORLD_MAP_UPDATE for pfQuest when the shown map changes
-    pcall(G.hooksecurefunc, w, "OnMapChanged", function() vmap = w:GetMapID() fire("WORLD_MAP_UPDATE") end)
-    w:HookScript("OnShow", function() vmap = w:GetMapID() fire("WORLD_MAP_UPDATE") end)
+    pcall(G.hooksecurefunc, w, "OnMapChanged", function()
+      vmap = w:GetMapID()
+      sync_canvas_visibility(vmap)
+      fire("WORLD_MAP_UPDATE")
+    end)
+    w:HookScript("OnShow", function()
+      vmap = w:GetMapID()
+      sync_canvas_visibility(vmap)
+      fire("WORLD_MAP_UPDATE")
+    end)
   end
   return w
 end
@@ -683,6 +711,7 @@ local function map_canvas()
   canvas:SetAllPoints(child)
   canvas:SetFrameLevel(child:GetFrameLevel() + 2000)
   rawset(C, "__canvas", canvas)
+  sync_canvas_visibility(w and w:GetMapID() or vmap)
   return canvas
 end
 -- WorldMapDetailFrame: the same pin layer (pfQuest-turtle rescales it; it is our own frame)

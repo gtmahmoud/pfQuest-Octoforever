@@ -9,6 +9,17 @@ pfQuestCompat.GetCurrentMapAreaID = function()
   if not id then return nil end
   if by_map[id] ~= nil then return by_map[id] or nil end
   local info = M.GetMapInfo(id)
+  if info then
+    local mt = info.mapType
+    local UMT = G.Enum and G.Enum.UIMapType
+    local tDungeon = (UMT and UMT.Dungeon) or 4
+    local tMicro   = (UMT and UMT.Micro)   or 5
+    local tOrphan  = (UMT and UMT.Orphan)  or 6
+    if mt == tDungeon or mt == tMicro or mt == tOrphan then
+      by_map[id] = false
+      return nil
+    end
+  end
   local area = info and pfMap and pfMap.GetMapIDByName and pfMap:GetMapIDByName(info.name)
   by_map[id] = area or false
   return area
